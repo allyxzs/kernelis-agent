@@ -19,7 +19,7 @@
   ler fora dele.
 - **Guardrails do shell ampliados**: `rm -rf /*`, `rm -rf ~`,
   `curl ... | sh` e `chmod -R 777 /` agora são bloqueados.
-- **`--version` na CLI**, testes de 11 para **114** (98% de cobertura) e
+- **`--version` na CLI**, testes de 11 para **115** (97% de cobertura) e
   `ruff format` no CI.
 
 ## Principais Recursos
@@ -105,7 +105,15 @@ ruff format --check src tests
 pytest -v --cov=kernelis
 ```
 
-**114 testes, 98% de cobertura** (v0.3.0, medido em 2026-12-10).
+**115 testes, 97% de cobertura** (v0.3.0, medido em 2026-12-10).
+
+## Capturas
+
+![Execução com mock](assets/print-run.png)
+
+![Playbook YAML](assets/print-playbook.png)
+
+![Testes](assets/print-testes.png)
 
 ## Limites honestos
 
