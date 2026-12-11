@@ -20,7 +20,20 @@ class NetworkTool(BaseTool):
         try:
             if action == "port_check":
                 host = str(params.get("host", "127.0.0.1"))
-                port = int(params.get("port", 80))
+                try:
+                    port = int(params.get("port", 80))
+                except (TypeError, ValueError):
+                    return ToolResult(
+                        success=False,
+                        error=f"Parâmetro 'port' inválido: {params.get('port')!r}.",
+                        exit_code=2,
+                    )
+                if not 1 <= port <= 65535:
+                    return ToolResult(
+                        success=False,
+                        error=f"Parâmetro 'port' fora do intervalo 1-65535: {port}.",
+                        exit_code=2,
+                    )
                 timeout = float(params.get("timeout", 3.0))
                 with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
                     sock.settimeout(timeout)

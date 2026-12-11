@@ -147,7 +147,42 @@ class KernelisAgent:
                         break
                     continue
 
-            tool = self.registry.get(step.tool)
+            try:
+                tool = self.registry.get(step.tool)
+            except KeyError:
+                available = ", ".join(sorted(self.registry.list_tools()))
+                result = ToolResult(
+                    success=False,
+                    error=(f"Ferramenta '{step.tool}' não registrada. Disponíveis: {available}."),
+                    exit_code=2,
+                )
+                verification = VerificationResult(
+                    passed=False,
+                    check_type=step.verify.type,
+                    message=f"ferramenta '{step.tool}' não existe",
+                )
+                executions.append(
+                    StepExecution(
+                        step=step,
+                        result=result,
+                        verification=verification,
+                        attempts=0,
+                    )
+                )
+                all_ok = False
+                self.memory.record(
+                    step_id=step.id,
+                    tool=step.tool,
+                    action=step.action,
+                    success=False,
+                    verified=False,
+                    summary=f"ferramenta '{step.tool}' não existe",
+                    details={"attempts": 0, "exit_code": 2},
+                )
+                if step.on_error == "stop":
+                    break
+                continue
+
             attempts = 0
             result = ToolResult(success=False, error="Não executado", exit_code=1)
             verification = VerificationResult(
@@ -159,7 +194,14 @@ class KernelisAgent:
             max_attempts = max(1, self.config.max_retries + 1)
             while attempts < max_attempts:
                 attempts += 1
-                result = tool.execute(step.action, step.params)
+                try:
+                    result = tool.execute(step.action, step.params)
+                except Exception as exc:  # noqa: BLE001 - isolar falha da ferramenta
+                    result = ToolResult(
+                        success=False,
+                        error=f"A ferramenta {step.tool} falhou: {exc}",
+                        exit_code=1,
+                    )
                 verification = self.verifier.verify(step.verify, result)
                 if result.success and verification.passed:
                     break

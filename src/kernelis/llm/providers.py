@@ -7,7 +7,7 @@ import json
 import httpx
 
 from kernelis.config import KernelisConfig
-from kernelis.llm.base import LLMProvider
+from kernelis.llm.base import LLMProvider, LLMProviderError
 
 
 class OpenAICompatibleProvider(LLMProvider):
@@ -39,10 +39,27 @@ class OpenAICompatibleProvider(LLMProvider):
                 {"role": "user", "content": user_prompt},
             ],
         }
-        response = httpx.post(url, headers=headers, json=payload, timeout=self.timeout)
-        response.raise_for_status()
-        data = response.json()
-        return str(data["choices"][0]["message"]["content"])
+        try:
+            response = httpx.post(url, headers=headers, json=payload, timeout=self.timeout)
+            response.raise_for_status()
+            data = response.json()
+        except httpx.HTTPStatusError as exc:
+            raise LLMProviderError(
+                f"O provedor LLM respondeu HTTP {exc.response.status_code} "
+                f"em {url}. Verifique o modelo e a chave de API."
+            ) from exc
+        except httpx.RequestError as exc:
+            raise LLMProviderError(
+                f"Não foi possível falar com o provedor LLM em {url}: {exc}. "
+                "Verifique se o servidor (Ollama/API) está rodando e acessível, "
+                "ou rode com --mock para um dry-run local."
+            ) from exc
+        try:
+            return str(data["choices"][0]["message"]["content"])
+        except (KeyError, IndexError, TypeError) as exc:
+            raise LLMProviderError(
+                "O provedor LLM respondeu num formato inesperado (sem choices[0].message.content)."
+            ) from exc
 
 
 class MockLLMProvider(LLMProvider):

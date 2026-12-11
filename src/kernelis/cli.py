@@ -15,6 +15,7 @@ from kernelis import __version__
 from kernelis.config import KernelisConfig
 from kernelis.core.agent import ExecutionReport, KernelisAgent
 from kernelis.core.planner import ExecutionPlan, PlanStep
+from kernelis.llm.base import LLMProviderError
 
 app = typer.Typer(
     name="kernelis",
@@ -22,6 +23,25 @@ app = typer.Typer(
     no_args_is_help=True,
 )
 console = Console()
+
+
+def _version_callback(value: bool) -> None:
+    if value:
+        console.print(f"Kernelis v{__version__}")
+        raise typer.Exit()
+
+
+@app.callback()
+def _main(
+    version: bool = typer.Option(
+        False,
+        "--version",
+        callback=_version_callback,
+        is_eager=True,
+        help="Exibe a versão atual do Kernelis.",
+    ),
+) -> None:
+    """Kernelis — Agente de Sistemas, Infraestrutura, Ferramentas e Execução Técnica."""
 
 
 def _render_report(report: ExecutionReport, json_out: Path | None = None) -> None:
@@ -110,6 +130,15 @@ def run(
     ),
 ) -> None:
     """Planeja, executa e verifica uma tarefa técnica usando o agente."""
+    if not objective.strip():
+        console.print(
+            Panel(
+                "O objetivo não pode estar vazio.",
+                title="Erro",
+                border_style="red",
+            )
+        )
+        raise typer.Exit(code=2)
     config = KernelisConfig.from_env()
     if auto:
         config.policy = "autonomous"
@@ -118,7 +147,14 @@ def run(
 
     agent = KernelisAgent(config=config)
     callback = _confirm_step if config.policy == "confirm" else None
-    report = agent.run(objective, confirm_callback=callback)
+    try:
+        report = agent.run(objective, confirm_callback=callback)
+    except LLMProviderError as exc:
+        console.print(Panel(str(exc), title="Provedor LLM indisponível", border_style="red"))
+        raise typer.Exit(code=2) from exc
+    except ValueError as exc:
+        console.print(Panel(str(exc), title="Plano inválido", border_style="red"))
+        raise typer.Exit(code=2) from exc
     _render_report(report, json_out=json_out)
     if not report.success:
         raise typer.Exit(code=1)
@@ -144,8 +180,22 @@ def playbook(
     if auto:
         config.policy = "autonomous"
 
-    data = yaml.safe_load(file.read_text(encoding="utf-8"))
-    plan = ExecutionPlan.from_dict(data)
+    try:
+        data = yaml.safe_load(file.read_text(encoding="utf-8"))
+    except yaml.YAMLError as exc:
+        console.print(
+            Panel(
+                f"O arquivo {file} não é um YAML válido: {exc}",
+                title="Playbook inválido",
+                border_style="red",
+            )
+        )
+        raise typer.Exit(code=2) from exc
+    try:
+        plan = ExecutionPlan.from_dict(data)
+    except ValueError as exc:
+        console.print(Panel(str(exc), title="Playbook inválido", border_style="red"))
+        raise typer.Exit(code=2) from exc
     agent = KernelisAgent(config=config)
     callback = _confirm_step if config.policy == "confirm" else None
     report = agent.execute_plan(plan, confirm_callback=callback)

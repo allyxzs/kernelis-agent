@@ -11,6 +11,13 @@ from kernelis.tools.base import BaseTool, ToolResult
 
 DANGEROUS_PATTERNS = [
     r"rm\s+-rf\s+/(?:\s|$)",
+    r"rm\s+(?:-\w+\s+)*/\*",
+    r"rm\s+(?:-\w+\s+)*~(?:\s|/|$)",
+    r"rm\s+(?:-\w+\s+)*\$HOME\b",
+    r"rm\s+(?:-\w+\s+)*\$\{HOME\}",
+    r"\|\s*(?:sudo\s+)?(?:sh|bash|zsh|dash)\b",
+    r"chmod\s+-R\s+777\s+/",
+    r"chown\s+-R\s+\S+\s+/",
     r"mkfs\.",
     r"dd\s+if=.*of=/dev/",
     r":\(\)\{\s*:\|:\&\s*\};:",
@@ -56,7 +63,21 @@ class ShellTool(BaseTool):
                 exit_code=126,
             )
 
-        timeout = int(params.get("timeout", self.default_timeout))
+        timeout_raw = params.get("timeout", self.default_timeout)
+        try:
+            timeout = int(timeout_raw)
+        except (TypeError, ValueError):
+            return ToolResult(
+                success=False,
+                error=f"Parâmetro 'timeout' inválido: {timeout_raw!r}.",
+                exit_code=2,
+            )
+        if timeout <= 0:
+            return ToolResult(
+                success=False,
+                error=f"Parâmetro 'timeout' inválido: {timeout} (precisa ser > 0).",
+                exit_code=2,
+            )
         cwd = Path(params.get("cwd", self.workdir)).resolve()
 
         try:

@@ -24,6 +24,12 @@ class FilesystemTool(BaseTool):
             path = self.base_dir / path
         return path.resolve()
 
+    def _inside_base_dir(self, target: Path) -> bool:
+        try:
+            return target.is_relative_to(self.base_dir)
+        except AttributeError:  # Python < 3.9 não tem is_relative_to
+            return str(target).startswith(str(self.base_dir))
+
     def execute(self, action: str, params: dict[str, Any]) -> ToolResult:
         raw_path = str(params.get("path", "")).strip()
         if not raw_path:
@@ -34,6 +40,15 @@ class FilesystemTool(BaseTool):
             )
 
         target = self._resolve_path(raw_path)
+        if not self._inside_base_dir(target):
+            return ToolResult(
+                success=False,
+                error=(
+                    f"Caminho fora do diretório de trabalho ({self.base_dir}): "
+                    f"{raw_path}. Operações de arquivo ficam restritas ao workdir."
+                ),
+                exit_code=126,
+            )
 
         try:
             if action == "read":
